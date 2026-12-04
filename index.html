@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="שעון נוכחות">
+<meta name="theme-color" content="#1b1b1b">
+<title>שעון נוכחות</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+<style>
+/* Worker time clock: one big clock, one big button, location captured only at the punch. */
+:root{color-scheme:light dark;--bg:light-dark(#f4f2ee,#121212);--card:light-dark(#fff,#1e1e1e);--ink:light-dark(#1b1b1b,#f1efeb);--mute:light-dark(#6b6862,#a19d96);--line:light-dark(#e3dfd8,#333);--in:#1f8a4c;--out:#ef6a1a;--bad:light-dark(#b42318,#ff8a80)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Heebo,system-ui,sans-serif;min-height:100dvh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+button,input,select{font:inherit;color:inherit}
+input,select{font-size:16px;min-height:50px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);width:100%}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--out);outline-offset:2px}
+main{max-width:480px;margin:0 auto;padding:16px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.top h1{font-size:20px;margin:0;font-weight:800}
+.link{background:none;border:0;color:var(--mute);text-decoration:underline;font-size:14px;cursor:pointer;min-height:44px}
+.clock{text-align:center;padding:18px 0 6px}
+.clock .t{font-size:clamp(64px,22vw,96px);font-weight:900;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.clock .d{color:var(--mute);margin-top:6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0}
+label.f{display:block;font-size:14px;color:var(--mute);margin-bottom:6px}
+.status{display:flex;gap:12px;align-items:center}
+.dot{width:14px;height:14px;border-radius:50%;background:var(--mute);flex:none}
+.status.on .dot{background:var(--in);box-shadow:0 0 0 6px color-mix(in srgb,var(--in) 25%,transparent)}
+.status b{display:block;font-size:19px}
+.status span{color:var(--mute);font-size:14px}
+.big{width:100%;min-height:96px;border:0;border-radius:20px;color:#fff;font-size:30px;font-weight:900;cursor:pointer;margin-top:4px;box-shadow:0 6px 0 color-mix(in srgb,#000 22%,transparent)}
+.big.in{background:var(--in)}.big.out{background:var(--out)}
+.big:active{transform:translateY(3px);box-shadow:0 3px 0 color-mix(in srgb,#000 22%,transparent)}
+.big:disabled{opacity:.6}
+.msg{text-align:center;min-height:24px;margin:10px 0 0;font-weight:600}
+.msg.err{color:var(--bad)}.msg.ok{color:var(--in)}
+.hist div{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+.hist div:first-child{border-top:0}
+.hist .k{font-weight:700}.hist .k.in{color:var(--in)}.hist .k.out{color:var(--out)}
+.small{font-size:13px;color:var(--mute);text-align:center;margin-top:14px}
+.pri{width:100%;min-height:52px;border:0;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:700;font-size:18px;cursor:pointer;margin-top:14px}
+.pin{letter-spacing:.5em;text-align:center;font-size:24px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><h1>שעון נוכחות</h1><button class="link" id="switch" type="button" hidden>החלף עובד</button></div>
+  <div class="clock"><div class="t" id="t">--:--</div><div class="d" id="d"></div></div>
+
+  <section id="login" hidden>
+    <div class="card">
+      <label class="f" for="l-worker">שם העובד</label>
+      <select id="l-worker"><option value="">טוען…</option></select>
+      <label class="f" for="l-pin" style="margin-top:14px">קוד אישי</label>
+      <input id="l-pin" class="pin" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off">
+      <button class="pri" id="l-go" type="button">כניסה</button>
+      <p class="msg err" id="l-msg"></p>
+    </div>
+    <p class="small">את הקוד האישי מקבלים ממנהל החברה.</p>
+  </section>
+
+  <section id="app" hidden>
+    <div class="card">
+      <div class="status" id="st"><div class="dot"></div><div><b id="st-name"></b><span id="st-text"></span></div></div>
+    </div>
+    <div class="card" id="site-card">
+      <label class="f" for="site">באיזה אתר אתה עובד היום?</label>
+      <select id="site"></select>
+    </div>
+    <button class="big in" id="punch" type="button">כניסה</button>
+    <p class="msg" id="msg" role="status"></p>
+    <div class="card hist"><label class="f">ההחתמות שלי – 7 ימים אחרונים</label><div id="hist"></div></div>
+    <p class="small">בזמן ההחתמה נשמר המיקום שלך (פעם אחת, לא מעקב רציף). השעה נרשמת לפי שעון המערכת ולא לפי הטלפון. אי אפשר לשנות החתמה – אם שכחת להחתים, פנה למנהל.</p>
+  </section>
+</main>
+
+<script>
+{
+const SB='https://xbiuobivbykokubpvhag.supabase.co',KEY='sb_publishable_EMMKPA34Fc4e1GqdkFWDOw_jnge0kRF',TZ='Asia/Jerusalem';
+const $=id=>document.getElementById(id);
+const rpc=async(fn,args)=>{const r=await fetch(SB+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify(args||{})});
+  if(!r.ok)throw new Error('net');return r.json()};
+const ERR={bad_pin:'קוד שגוי',locked:'יותר מדי ניסיונות שגויים. נסה שוב בעוד 10 דקות',no_location:'לא התקבל מיקום. יש לאשר גישה למיקום',no_site:'בחר אתר',
+  already_in:'כבר החתמת כניסה',not_in:'אין כניסה פתוחה',too_soon:'החתמת לפני פחות מדקה',net:'אין חיבור לאינטרנט, נסה שוב'};
+const fmtT=d=>new Date(d).toLocaleTimeString('he-IL',{timeZone:TZ,hour:'2-digit',minute:'2-digit'});
+const fmtD=d=>new Date(d).toLocaleDateString('he-IL',{timeZone:TZ,weekday:'short',day:'numeric',month:'numeric'});
+const store={get(){try{return JSON.parse(localStorage.getItem('clock_me')||'null')}catch{return null}},set(v){try{v?localStorage.setItem('clock_me',JSON.stringify(v)):localStorage.removeItem('clock_me')}catch{}}};
+let me=store.get(),status=null,sites=[],busy=false;
+
+function tick(){const n=new Date();$('t').textContent=n.toLocaleTimeString('he-IL',{timeZone:TZ,hour:'2-digit',minute:'2-digit'});
+  $('d').textContent=n.toLocaleDateString('he-IL',{timeZone:TZ,weekday:'long',day:'numeric',month:'long'})}
+tick();setInterval(tick,5000);
+
+async function loadList(){const L=await rpc('public_list');sites=L.sites||[];
+  $('l-worker').innerHTML='<option value="">בחר את שמך</option>'+L.workers.map(w=>`<option value="${w.id}"></option>`).join('');
+  [...$('l-worker').options].slice(1).forEach((o,i)=>o.textContent=L.workers[i].name);
+  $('site').innerHTML='';for(const s of sites){const o=document.createElement('option');o.value=s.id;o.textContent=s.name;$('site').appendChild(o)}
+  try{const last=localStorage.getItem('clock_site');if(last&&sites.some(s=>String(s.id)===last))$('site').value=last}catch{}}
+
+function showLogin(){$('login').hidden=false;$('app').hidden=true;$('switch').hidden=true}
+async function refresh(){const s=await rpc('worker_status',{p_id:me.id,p_pin:me.pin});
+  if(s.error){if(s.error==='bad_pin'){store.set(null);me=null;showLogin();$('l-msg').textContent='הקוד השתנה, התחבר מחדש'}else $('msg').textContent=ERR[s.error]||s.error;return}
+  status=s;$('login').hidden=true;$('app').hidden=false;$('switch').hidden=false;render()}
+function render(){const s=status;$('st-name').textContent=s.name;
+  $('st').classList.toggle('on',s.open);
+  $('st-text').textContent=s.open?'במשמרת מאז '+fmtT(s.last.at)+(s.last.site?' · '+s.last.site:''):(s.last?'יצאת ב-'+fmtT(s.last.at)+' ('+fmtD(s.last.at)+')':'עוד לא החתמת');
+  $('site-card').hidden=s.open;
+  const b=$('punch');b.textContent=s.open?'יציאה':'כניסה';b.className='big '+(s.open?'out':'in');
+  $('hist').innerHTML='';
+  if(!s.recent.length){$('hist').innerHTML='<div><span style="color:var(--mute)">אין החתמות</span></div>';return}
+  for(const p of s.recent){const r=document.createElement('div');const a=document.createElement('span');a.className='k '+p.kind;a.textContent=p.kind==='in'?'כניסה':'יציאה';
+    const m=document.createElement('span');m.textContent=fmtD(p.at)+' '+fmtT(p.at)+(p.site?' · '+p.site:'')+(p.source==='admin'?' (ע"י מנהל)':'');r.append(a,m);$('hist').appendChild(r)}}
+
+function getPos(){return new Promise((res,rej)=>{if(!navigator.geolocation)return rej(new Error('nogeo'));
+  navigator.geolocation.getCurrentPosition(p=>res(p.coords),e=>rej(e),{enableHighAccuracy:true,timeout:20000,maximumAge:0})})}
+
+$('punch').onclick=async()=>{if(busy||!status)return;busy=true;const b=$('punch');b.disabled=true;
+  const kind=status.open?'out':'in';const msg=$('msg');msg.className='msg';msg.textContent='מאתר מיקום…';
+  try{
+    let c;try{c=await getPos()}catch(e){msg.className='msg err';
+      msg.textContent=e&&e.code===1?'צריך לאשר גישה למיקום: הגדרות ← פרטיות ← שירותי מיקום ← Safari ← "בזמן השימוש"':'לא הצלחנו לקבל מיקום. צא לשטח פתוח ונסה שוב';return}
+    msg.textContent='שומר…';
+    const site=kind==='in'?Number($('site').value)||null:null;
+    if(kind==='in'&&!site){msg.className='msg err';msg.textContent='בחר אתר';return}
+    const r=await rpc('worker_punch',{p_id:me.id,p_pin:me.pin,p_kind:kind,p_lat:c.latitude,p_lng:c.longitude,p_acc:c.accuracy,p_site_id:site});
+    if(r.error){msg.className='msg err';msg.textContent=ERR[r.error]||r.error;await refresh();return}
+    if(site)try{localStorage.setItem('clock_site',String(site))}catch{}
+    msg.className='msg ok';msg.textContent=(kind==='in'?'נרשמה כניסה ב-':'נרשמה יציאה ב-')+fmtT(r.at)+' ✓';
+    if(navigator.vibrate)navigator.vibrate(80);await refresh();
+  }catch{msg.className='msg err';msg.textContent=ERR.net}
+  finally{busy=false;b.disabled=false}};
+
+$('l-go').onclick=async()=>{const id=Number($('l-worker').value),pin=$('l-pin').value.trim();$('l-msg').textContent='';
+  if(!id)return $('l-msg').textContent='בחר את שמך';if(!/^\d{4,8}$/.test(pin))return $('l-msg').textContent='הקוד הוא 4 ספרות ומעלה';
+  $('l-go').disabled=true;try{const s=await rpc('worker_status',{p_id:id,p_pin:pin});
+    if(s.error)$('l-msg').textContent=ERR[s.error]||s.error;else{me={id,pin};store.set(me);$('l-pin').value='';status=s;$('login').hidden=true;$('app').hidden=false;$('switch').hidden=false;render()}}
+  catch{$('l-msg').textContent=ERR.net}$('l-go').disabled=false};
+$('l-pin').addEventListener('keydown',e=>{if(e.key==='Enter')$('l-go').click()});
+$('switch').onclick=()=>{store.set(null);me=null;status=null;$('msg').textContent='';showLogin()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&me)refresh().catch(()=>{})});
+
+(async()=>{try{await loadList()}catch{$('l-msg').textContent=ERR.net}
+  if(me){try{await refresh()}catch{showLogin();$('l-msg').textContent=ERR.net}}else showLogin()})();
+}
+</script>
+</body>
+</html>
